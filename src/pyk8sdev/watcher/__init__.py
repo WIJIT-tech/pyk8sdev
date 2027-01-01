@@ -1,7 +1,7 @@
 """Use inotify to watch for file changes and trigger actions."""
 
 import contextlib
-import datetime
+import datetime as dt
 import queue
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from asyncinotify import Mask
 from asyncinotify import RecursiveInotify
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable
     from pathlib import Path
 
@@ -32,9 +32,9 @@ class _Watched:
     path: Path
     applicable: Callable[[Path], bool]
     apply: Callable[[], None]
-    last_applied: datetime.datetime = field(
+    last_applied: dt.datetime = field(
         init=False,
-        default=datetime.datetime.fromtimestamp(0, tz=datetime.UTC),
+        default=dt.datetime.fromtimestamp(0, tz=dt.UTC),
     )
     _time_lock: threading.Lock = field(init=False, default_factory=threading.Lock)
     _apply_lock: threading.Lock = field(init=False, default_factory=threading.Lock)
@@ -42,7 +42,7 @@ class _Watched:
     def update(self) -> None:
         """Update last_applied to the current time."""
         with self._time_lock:
-            self.last_applied = datetime.datetime.now(tz=datetime.UTC)
+            self.last_applied = dt.datetime.now(tz=dt.UTC)
         logger.debug("%s last_applied %s", self.name, self.last_applied)
 
     def locked_apply(self) -> None:
@@ -57,7 +57,7 @@ class _Watched:
                 logger.debug("%s applying...", self.name)
                 self.apply()
             logger.info("%s applying completed", self.name)
-        except Exception:
+        except Exception:  # pragma: no cover
             logger.exception("%s apply failed", self.name)
 
 
@@ -67,7 +67,7 @@ class _QueuedInotifyEvent:
     mask: Mask
     name: Path | None
     path: Path | None
-    created: datetime.datetime = field(init=False, default_factory=partial(datetime.datetime.now, tz=datetime.UTC))
+    created: dt.datetime = field(init=False, default_factory=partial(dt.datetime.now, tz=dt.UTC))
 
     def __post_init__(self) -> None:
         """Log creation."""
@@ -176,8 +176,9 @@ def _reverse_relative(path: Path, *, parent: Path) -> bool:
     """Check if the path is a child of the parent."""
     try:
         return path.is_relative_to(parent)
-    except OSError:
-        # Ignore; probably have temporarily removed parent, and we're about to see MOVE/CREATE events to recreate this
+    except OSError:  # pragma: no cover
+        # Ignore; probably have temporarily removed parent,
+        # and we're about to see MOVE/CREATE events to recreate this
         return False
 
 
@@ -185,7 +186,7 @@ def _same_file(path: Path, *, original: Path) -> bool:
     """Check if the path is the same as the original path."""
     try:
         return path.samefile(original)
-    except OSError:
+    except OSError:  # pragma: no cover
         # Ignore; probably have temporarily removed the original,
         # and we're about to see MOVE/CREATE event to recreate this
         return False

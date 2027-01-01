@@ -9,14 +9,14 @@ from typing import TYPE_CHECKING
 
 from pyk8sdev.exceptions import ApplyResourceTimedOutError
 
-if TYPE_CHECKING:
-    from pytest_kubernetes.providers import AClusterManager
+if TYPE_CHECKING:  # pragma: no cover
+    from pyk8sdev.k8s import ClusterManager
 
 logger = getLogger(__name__)
 
 
 def wait_for_created(
-    k8s: AClusterManager,
+    k8s: ClusterManager,
     selector: str,
     kind: str = "pod",
     namespace: str = "default",

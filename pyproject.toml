@@ -22,7 +22,7 @@ classifiers = [
 ]
 dependencies = [
     "asyncinotify>=4.3.0",  # need RecursiveInotify
-    "httpx",
+    "httpx2",
     "pathspec",
     "platformdirs",
     "pydantic>=2",
@@ -40,12 +40,12 @@ tui = [
 dev = [
     "pyleak",
     "pytest-asyncio",
-    "pytest-rerunfailures",
     "textual-dev",
-]
-pre-commit = [
     "deptry",
     "import-linter",
+    "structlog",
+    "structlog-config",
+    "beautiful-traceback",
 ]
 
 [project.scripts]
@@ -76,8 +76,6 @@ addopts = [
 testpaths = [
     "tests",
 ]
-reruns = 3
-reruns_delay = 10.0
 
 [tool.ruff]
 src = ["src"]
@@ -88,66 +86,17 @@ output-format = "full"
 target-version = "py314"
 
 [tool.ruff.lint]
-select = [
-    "A",     # builtins
-    "ANN",   # annotations
-    "ARG",   # unused arguments
-    "ASYNC", # async
-    "B",     # bugbear
-    "BLE",   # blind exception
-    "C4",    # comprehensions
-    "C90",   # complexity
-    "COM",   # commas
-    "D",     # pydoc
-    "DTZ",   # datetimez
-    "E",     # pycodestyle error
-    "ERA",   # eradicate
-    "EXE",   # executable
-    "F",     # pyflakes
-    "FA",    # future annotations
-    "FBT",   # boolean-trap
-    "FLY",   # flynt
-    "FURB",  # refurbish
-    "G",     # logging format
-    "I",     # isort
-    "ICN",   # import conventions
-    "INP",   # no pep420 (non-namespaced packages)
-    "ISC",   # implicit string concatenations
-    "LOG",   # logging
-    "N",     # pep8-naming
-    "PERF",  # perflint
-    "PGH",   # pygrep hooks
-    "PIE",   # pie
-    "PL",    # pylint
-    "PLC",   # pylint convention
-    "PLE",   # pylint error
-    "PLR",   # pylint refactor
-    "PLW",   # pylint warning
-    "PT",    # pytest style
-    "PTH",   # use pathlib
-    "PYI",   # pyi
-    "Q",     # quotes
-    "RET",   # return
-    "RSE",   # raise
-    "RUF",   # ruff-specific
-    "S",     # bandit
-    "SIM",   # simplify
-    "SLF",   # self
-    "SLOT",  # slots
-    "T10",   # trace
-    "T20",   # print
-    "TC",    # type checking
-    "TD",    # todos
-    "TID",   # tidy imports
-    "TRY",   # tryceratops
-    "UP",    # pyupgrade
-    "W",     # pycodestyle warning
-    "YTT",   # flake8-2020
-]
+select = ["ALL"]
+fixable = ["ALL"]
 ignore = [
     "COM812",  # conflicts with formatter
-    "D203",    # prefer D211 style
-    "D213",    # prefer D212 style
+    "D203",  # prefer D211 style
+    "D213",  # prefer D212 style
+    "CPY001",  # not needed
+    "FIX002",  # not needed
+    "S603",  # needed and checked inputs
+    "C901",  # ignore arbitrary limits
+    "PLR0913",  # ignore arbitrary limits
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -181,7 +130,8 @@ layers = [
     "pyk8sdev.app",
     "pyk8sdev.plugin",
     "pyk8sdev.core",
-    "pyk8sdev.container | pyk8sdev.helm | pyk8sdev.k8s | pyk8sdev.watcher",
+    "pyk8sdev.k8s",
+    "pyk8sdev.container | pyk8sdev.helm | pyk8sdev.watcher",
     "pyk8sdev.config",
     "pyk8sdev.exceptions",
 ]
@@ -190,3 +140,7 @@ layers = [
 branch = true
 patch = ["subprocess"]
 parallel = true
+
+[tool.bandit]
+exclude_dirs = ['tests']
+skips = ["B404", "B603", "B602"]

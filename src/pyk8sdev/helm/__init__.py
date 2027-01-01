@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from pyk8sdev.config import RemoteHelmChart
 from pyk8sdev.config import which
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
 
     from pyk8sdev.config import HelmChart
@@ -19,7 +19,7 @@ def add_helm_repo(chart: RemoteHelmChart) -> None:
     """Ensure that the Helm repository is installed and up to date."""
     if chart.repository_name is None:
         return
-    subprocess.run(  # noqa: S603 untrusted input restricted to loaded config
+    subprocess.run(
         [
             which("helm"),
             "repo",
@@ -31,7 +31,7 @@ def add_helm_repo(chart: RemoteHelmChart) -> None:
         capture_output=True,
         text=True,
     )
-    subprocess.run(  # noqa: S603 untrusted input restricted to loaded config
+    subprocess.run(
         [
             which("helm"),
             "repo",
@@ -53,7 +53,7 @@ def helm_upgrade(chart: HelmChart, kubeconfig: Path) -> None:
         extra_args.extend(["--values", str(chart.values_file)])
     if chart.values_override:
         extra_args.extend(["--values", "-"])
-    rc = subprocess.run(  # noqa: S603 untrusted input restricted to loaded config
+    rc = subprocess.run(
         [
             which("helm"),
             "upgrade",

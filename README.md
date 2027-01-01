@@ -2,7 +2,7 @@
 
 > A development tool for creating Kubernetes clusters and syncing code changes to the cluster
 
-This tool extends the functionality of [pytest-kubernetes](https://github.com/Blueshoe/pytest-kubernetes) by adding
+This tool is similar to the functionality of [pytest-kubernetes](https://github.com/Blueshoe/pytest-kubernetes), adding
 support for caching container images, a CLI tool for spinning up a cluster during development, and support for
 automatically syncing changes to the cluster.
 
@@ -15,7 +15,7 @@ automatically syncing changes to the cluster.
 - Standalone CLI tool
 - Optional TUI tool
 
-> Only talosctl and kind providers have been tested
+> Only supports talosctl and kind providers
 
 ## Installation
 
@@ -31,6 +31,18 @@ To install the full TUI tool:
 uv tool install "pyk8sdev[tui]"
 ```
 
+To use the `talosctl-qemu` provider, you must ensure the following `/etc/sudoers.d/talosctl` exists:
+
+```text
+# Preserve HOME so ~/.talos and ~/.kube are used instead of /root
+Defaults!/usr/bin/talosctl env_keep += "HOME KUBECONFIG TALOSCONFIG"
+
+# Allow passwordless execution of talosctl for QEMU cluster lifecycle for members of wheel group
+%wheel ALL=(root) NOPASSWD: /usr/bin/talosctl cluster create qemu*, /usr/bin/talosctl cluster destroy*
+```
+
+> You may need to change the
+
 ## Usage
 
 ### Standalone CLI
@@ -42,11 +54,11 @@ pyk8sdev
 ### As pytest plugin
 
 ```python
-from pyk8sdev import CachedK8sCluster
+from pyk8sdev import ClusterManager
 
 
-def test_cluster(cached_k8s_cluster: CachedK8sCluster):
-    nodes = cached_k8s_cluster.cluster.kubectl(["get", "nodes"])
+def test_cluster(cached_k8s_cluster: ClusterManager):
+    nodes = cached_k8s_cluster.kubectl(["get", "nodes"])
     assert len(nodes.get("items", [])) > 0
 ```
 
@@ -57,7 +69,7 @@ Configuration is managed through `.pyk8sdev.yaml` in your project root:
 ```yaml
 cluster_name: test
 provider: kind
-api_version: 1.34.0
+api_version: 1.37.0
 provider_config: tests/kind.yaml
 containers:
   - name: my-app
@@ -66,10 +78,10 @@ containers:
     directory: .
 resources:
   - source: |-
-      https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.4.1/standard-install.yaml
+      https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
   - name: cilium
     namespace: kube-system
-    version: 1.19.1
+    version: 1.20.6
     repository_url: oci://quay.io/cilium/charts/cilium
     values_override: |-
       ---

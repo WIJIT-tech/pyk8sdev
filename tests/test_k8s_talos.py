@@ -1,34 +1,43 @@
 """Tests for custom Talos Kubernetes provider."""
 
+from pathlib import Path
+from typing import TYPE_CHECKING
+
 import pytest
-from pytest_kubernetes.options import ClusterOptions
 
-from pyk8sdev.exceptions import TooOldError
-from pyk8sdev.exceptions import UnsupportedError
 from pyk8sdev.k8s.talos import TalosManagerBase
+from pyk8sdev.k8s.talos import TalosQemuManagerBase
+
+if TYPE_CHECKING:  # pragma: no cover
+    import py
 
 
-def test_talos() -> None:
+@pytest.mark.parametrize("cluster_type", [TalosManagerBase, TalosQemuManagerBase])
+def test_talos(cluster_type: type[TalosManagerBase], tmpdir: py.path.local) -> None:
     """Ensure that cluster can be created and destroyed."""
-    cluster = TalosManagerBase()
-    with pytest.raises(TooOldError, match="You must specify a newer api_version for Talos to work"):
-        cluster.create()
+    cache_dir = tmpdir.mkdir(f"test_talos_{cluster_type.__name__}")
+    cluster = cluster_type(
+        cache_providers=[],
+        cache_dir=Path(cache_dir),
+        api_version="1.37.4",
+    )
     try:
-        cluster.create(cluster_options=ClusterOptions(api_version="1.34.1"))
-        proc = cluster._exec(["cluster", "show", "--name", cluster.cluster_name])
-        assert proc.returncode == 0, proc.stderr.decode()
-        assert f"{cluster.cluster_name}-controlplane-1" in proc.stdout.decode()
+        cluster.start()
+        proc = cluster._exec(
+            ["cluster", "show", "--name", cluster.cluster_name, "--provisioner", cluster._cluster_type]
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert f"{cluster.cluster_name}-controlplane-1" in proc.stdout
         nodes = cluster.kubectl(["get", "nodes"])
+        assert isinstance(nodes, dict)
         assert len(nodes.get("items", [])) > 0
         pods = cluster.kubectl(["get", "pods", "--all-namespaces=true"])
+        assert isinstance(pods, dict)
         assert len(pods.get("items", [])) > 0
-        with pytest.raises(UnsupportedError, match="load_image not supported for talos clusters"):
-            cluster.load_image("foo")
     finally:
-        cluster.delete()
-        proc = cluster._exec(["cluster", "show", "--name", cluster.cluster_name])
-        assert proc.returncode == 0, proc.stderr.decode()
-        assert f"{cluster.cluster_name}-controlplane-1" not in proc.stdout.decode()
+        cluster.stop()
+    assert not cluster.talosconfig.exists()
+    assert not cluster.kubeconfig.exists()
 
 
 # TODO(MR): test with provider_config included

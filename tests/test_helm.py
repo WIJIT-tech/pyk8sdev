@@ -11,7 +11,7 @@ from pydantic import AnyUrl
 from pyleak import no_thread_leaks
 
 import pyk8sdev.watcher
-from pyk8sdev import CachedK8sCluster
+from pyk8sdev import create_cluster
 from pyk8sdev.config import ConfigFile
 from pyk8sdev.config import LocalHelmChart
 from pyk8sdev.config import RemoteHelmChart
@@ -25,7 +25,7 @@ pyk8sdev.watcher.TIMEOUT = 0.1
 @pytest.fixture
 def helm_chart(tmp_path: Path) -> LocalHelmChart:
     """Use Helm CLI to create a basic chart to test with."""
-    subprocess.run(  # noqa: S603 no untrusted input
+    subprocess.run(
         [
             which("helm"),
             "create",
@@ -67,20 +67,20 @@ def test_local_helm_chart(helm_chart: LocalHelmChart) -> None:
     name = "test-local-helm-chart"
     with (
         no_thread_leaks(),
-        CachedK8sCluster(
+        create_cluster(
             ConfigFile(cluster_name=name, resources=[helm_chart]),
             watch=True,
         ) as k8s,
     ):
         assert helm_chart.values_file is not None
-        wait_for_created(k8s.cluster, "mychart", kind="deployment", namespace="mychart")
-        assert k8s.cluster.wait("deployment mychart", "condition=Available=True", namespace="mychart") is None
-        initial_service: dict = k8s.cluster.kubectl(["get", "service", "--namespace", "mychart", "mychart"])
+        wait_for_created(k8s, "mychart", kind="deployment", namespace="mychart")
+        k8s.wait("deployment mychart", "condition=Available=True", namespace="mychart")
+        initial_service: dict = k8s.kubectl(["get", "service", "--namespace", "mychart", "mychart"])
         assert initial_service["spec"]["ports"][0]["port"] == 80  # noqa: PLR2004 standard HTTP port from template
         # Change values, expect watch to reconcile
         helm_chart.values_file.write_text(helm_chart.values_file.read_text().replace("port: 80", "port: 8080"))
         sleep(pyk8sdev.watcher.TIMEOUT * 10)
-        values_updated_service: dict = k8s.cluster.kubectl(["get", "service", "--namespace", "mychart", "mychart"])
+        values_updated_service: dict = k8s.kubectl(["get", "service", "--namespace", "mychart", "mychart"])
         assert values_updated_service["spec"]["ports"][0]["port"] == 8080  # noqa: PLR2004 patched value from above
         # Change file, expect watch to reconcile
         service_file = helm_chart.directory / "templates" / "service.yaml"
@@ -88,7 +88,7 @@ def test_local_helm_chart(helm_chart: LocalHelmChart) -> None:
             service_file.read_text().replace('name: {{ include "mychart.fullname" . }}', "name: new-service")
         )
         sleep(pyk8sdev.watcher.TIMEOUT * 10)
-        file_updated_service: dict = k8s.cluster.kubectl(["get", "service", "--namespace", "mychart", "new-service"])
+        file_updated_service: dict = k8s.kubectl(["get", "service", "--namespace", "mychart", "new-service"])
         assert file_updated_service["spec"]["ports"][0]["port"] == 8080  # noqa: PLR2004 patched value from above
 
 
@@ -98,7 +98,7 @@ def test_remote_helm_chart() -> None:
     service_port = 9897  # default is 9898; validate that the values_override is parsed correctly
     with (
         no_thread_leaks(),
-        CachedK8sCluster(
+        create_cluster(
             ConfigFile(
                 cluster_name=name,
                 resources=[
@@ -123,7 +123,7 @@ def test_remote_helm_chart() -> None:
             ),
         ) as k8s,
     ):
-        service1: dict = k8s.cluster.kubectl(["get", "service", "podinfo"])
+        service1: dict = k8s.kubectl(["get", "service", "podinfo"])
         assert service1["spec"]["ports"][0]["port"] == service_port
-        service2: dict = k8s.cluster.kubectl(["get", "service", "podinfo", "--namespace", "podinfo"])
+        service2: dict = k8s.kubectl(["get", "service", "podinfo", "--namespace", "podinfo"])
         assert service2["spec"]["ports"][0]["port"] == 9898  # noqa: PLR2004 taken from Helm chard

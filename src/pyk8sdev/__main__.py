@@ -47,9 +47,9 @@ def _main() -> None:
     # No CLI, just run until interrupted
     from threading import Event  # noqa: PLC0415
 
-    from pyk8sdev import CachedK8sCluster  # noqa: PLC0415
+    from pyk8sdev import create_cluster  # noqa: PLC0415
 
-    with CachedK8sCluster(config, watch=True):
+    with create_cluster(config, watch=True):
         Event().wait()
 
 

@@ -6,11 +6,14 @@ from typing import Any
 from typing import TYPE_CHECKING
 
 from rich.logging import RichHandler
+from textual import events  # noqa: TC002 textual needs types at runtime
 from textual.app import App
 from textual.app import ComposeResult
 from textual.app import ReturnType
 from textual.logging import TextualHandler
+from textual.reactive import var
 from textual.screen import ModalScreen
+from textual.visual import Visual
 from textual.widgets import Footer
 from textual.widgets import Header
 from textual.widgets import Label
@@ -22,12 +25,12 @@ from textual.worker import NoActiveWorker
 from textual.worker import Worker
 from textual.worker import WorkerState
 
-from pyk8sdev import CachedK8sCluster
+from pyk8sdev import ClusterManager
+from pyk8sdev import create_cluster
 from pyk8sdev.core import ClusterEvent
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # pragma: no cover
     from rich.console import RenderableType
-    from textual import events
     from textual.widget import Widget
 
     from pyk8sdev.config import ConfigFile
@@ -40,7 +43,7 @@ class RichConsole(RichLog):
     """Display for logs."""
 
     file = False
-    max_lines = 1000
+    max_lines: var[int | None] = var(1000)
     console: Widget
 
     def print(self, content: RenderableType | object) -> None:
@@ -78,7 +81,13 @@ class RefreshModal(ModalScreen[str]):
         if event.name in ("escape", "q"):
             self.dismiss()
         if event.name == "enter":
-            self.dismiss(self.query_one(ListView).highlighted_child.query_one(Label).content)
+            list_views = self.query_one(ListView).highlighted_child
+            if list_views is None:
+                return
+            label_content = list_views.query_one(Label).content
+            if isinstance(label_content, Visual):
+                return
+            self.dismiss(str(label_content))
 
 
 class TerminalInterface(App):
@@ -101,7 +110,7 @@ class TerminalInterface(App):
         """Add extra fields to our app."""
         super().__init__(*args, **kwargs)
         self.config = config
-        self.k8s: CachedK8sCluster | None = None
+        self.k8s: ClusterManager | None = None
 
     def compose(self) -> ComposeResult:
         """Call to add widgets to the app."""
@@ -113,7 +122,7 @@ class TerminalInterface(App):
         # noinspection PyTypeChecker
         logging.basicConfig(
             level=DEFAULT_LOG_LEVEL,
-            handlers=[RichHandler(console=log), TextualHandler()],
+            handlers=[RichHandler(console=log), TextualHandler()],  # ty: ignore[invalid-argument-type] is compatible type
         )
 
     def _update_status(self) -> None:
@@ -145,9 +154,6 @@ class TerminalInterface(App):
             if not self.k8s.watcher.watched:
                 # No resources to watch, hide option
                 return None
-            if self.k8s is None:
-                # Not ready yet, dim option
-                return False
         return True
 
     def _modal_callback(self, result: str | None) -> None:
@@ -210,14 +216,14 @@ class TerminalInterface(App):
             self.k8s.stop()
         return super()._handle_exception(error)
 
-    def _set(self, k8s: CachedK8sCluster) -> None:
+    def _set(self, k8s: ClusterManager) -> None:
         logger.info("setting k8s")
         self.k8s = k8s
 
     async def _start(self) -> None:
         """Start the cluster and wait for the user to terminate."""
         worker = get_current_worker()
-        with CachedK8sCluster(self.config, watch=True, state_change_callback=self._state_change_callback) as k8s:
+        with create_cluster(self.config, state_change_callback=self._state_change_callback, watch=True) as k8s:
             self.call_from_thread(self._set, k8s)
             while not worker.is_cancelled:  # noqa: ASYNC110
                 # asyncio.Event doesn't appear to work in a threaded worker, so fallback to while loop

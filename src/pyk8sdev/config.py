@@ -28,7 +28,7 @@ from pyk8sdev.exceptions import MustNameNonOCIRepoError
 
 logger = getLogger(__name__)
 
-Providers = Literal["kind", "minikube", "minikube-docker", "minikube-kvm2", "external", "talosctl", "k3d"]
+Providers = Literal["kind", "talosctl", "talosctl-qemu"]
 
 
 class CacheProvider(BaseModel):
@@ -140,7 +140,7 @@ class Command(BaseModel):
     command: str | list[str]
 
 
-def _get_resource_type(  # noqa: C901, PLR0911 have to repeat for dict and object cases
+def _get_resource_type(  # noqa: PLR0911 have to repeat for dict and object cases
     v: object,
 ) -> Literal["local_manifest", "remote_manifest", "local_helm_chart", "remote_helm_chart", "dict_resource", "command"]:
     """Union discriminator for resource types."""
@@ -174,7 +174,7 @@ class ConfigFile(BaseModel):
 
     cluster_name: str = "test"
     provider: Providers = "kind"
-    api_version: str = "1.34.0"
+    api_version: str = "1.36.4"
     provider_config: Path | None = None
     cache_dir_override: Path | None = None
     extra_cluster_options: list[str] = Field(
@@ -224,6 +224,7 @@ class ConfigFile(BaseModel):
     def cache_providers(self) -> list[CacheProvider]:
         """Combined list of all desired cache providers."""
         return [
+            CacheProvider(description="local", repository="localhost:5000"),
             CacheProvider(description="docker", repository="docker.io", url_override="https://registry-1.docker.io"),
             # Please note that the quay.io proxy doesn't support the recent Docker image schema, so we run an older
             # registry image version (2.5).

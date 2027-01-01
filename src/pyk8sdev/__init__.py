@@ -1,5 +1,6 @@
 """pyk8sdev - Development utilities for Kubernetes."""
 
-from .core import CachedK8sCluster
+from .core import create_cluster
+from .k8s import ClusterManager
 
-__all__ = ["CachedK8sCluster"]
+__all__ = ["ClusterManager", "create_cluster"]

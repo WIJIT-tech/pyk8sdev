@@ -12,7 +12,7 @@ from asyncinotify import Mask
 
 import pyk8sdev.watcher
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Generator
     from pathlib import Path
 

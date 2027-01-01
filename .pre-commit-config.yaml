@@ -5,19 +5,19 @@ exclude: |
   )$
 repos:
   - repo: https://github.com/abravalheri/validate-pyproject
-    rev: v0.25
+    rev: 82d21874c3242e4dc27bb47641c996902ef64eef  # frozen: v0.27
     hooks:
       - id: validate-pyproject
         additional_dependencies:
-          - "validate-pyproject-schema-store[all]"
+          - validate-pyproject-schema-store[all]
   - repo: https://github.com/asottile/pyupgrade
-    rev: v3.21.2
+    rev: f22ea0651f4355c655cc581f67813c991c74a312  # frozen: v3.22.0
     hooks:
       - id: pyupgrade
         args:
           - --py314-plus
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.21
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339  # frozen: v0.17.8
     hooks:
       - id: ruff-check
         args:
@@ -25,7 +25,7 @@ repos:
           - --exit-non-zero-on-fix
       - id: ruff-format
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: check-added-large-files
       - id: check-ast
@@ -51,37 +51,52 @@ repos:
       - id: name-tests-test
         args: [--pytest-test-first]
       - id: trailing-whitespace
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: f9a43c7988c5e69c3889462b567eafc3524a8f23  # frozen: v1.5.0
+    hooks:
+      - id: ty
   - repo: https://github.com/fpgmaas/deptry
-    rev: 0.25.1
+    rev: 0c39226d761685125c5ff71ca81282d6751c9540  # frozen: 0.25.1
     hooks:
       - id: deptry
   - repo: https://github.com/seddonym/import-linter
-    rev: v2.13
+    rev: 97cb8392a32046bab30ffaa4c1d89b24ae3a0926  # frozen: v2.18
     hooks:
       - id: import-linter
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.2.0
+    rev: 43728187883193f21b390f1d150b9e4c032f167a  # frozen: v2.5.0
     hooks:
       - id: mypy
         additional_dependencies:
           - types-requests
           - types-PyYAML
           - types-aiofiles
-  - repo: https://github.com/adrienverge/yamllint
-    rev: v1.38.0
+  - repo: https://github.com/adrienverge/yamllint.git
+    rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0
     hooks:
       - id: yamllint
         args:
           - --format
           - parsable
           - --strict
+  - repo: https://github.com/jumanjihouse/pre-commit-hook-yamlfmt
+    rev: 8d1b9cadaf854cb25bb0b0f5870e1cc66a083d6b  # frozen: 0.2.3
+    hooks:
+      - id: yamlfmt
+        args:
+          - --mapping
+          - '2'
+          - --sequence
+          - '4'
+          - --offset
+          - '2'
   - repo: https://github.com/hukkin/mdformat
-    rev: 1.0.0
+    rev: 82912cdaea4fb830f751504486a7879c70526547  # frozen: 1.0.0
     hooks:
       - id: mdformat
         args:
           - --wrap
-          - "120"
+          - '120'
         additional_dependencies:
           - mdformat-beautysh
           - mdformat-config
@@ -89,29 +104,35 @@ repos:
           - mdformat-web
           - setuptools
   - repo: https://github.com/markdownlint/markdownlint
-    rev: v0.17.0
+    rev: 7810020e1bf3cb3eef0733cd754bc5bc00a5de5a  # frozen: v0.18.1
     hooks:
       - id: markdownlint_docker
   - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.5.0
+    rev: 01886c8a910c64595c47f186ca1ffc0b77fa5458  # frozen: v1.5.0
     hooks:
       - id: detect-secrets
+        exclude: .pre-commit-config.yaml
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.0
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
     hooks:
       - id: gitleaks
+  - repo: https://github.com/PyCQA/bandit
+    rev: 92ae8b82fb422a639f0ed8d99e96cea769594e08  # frozen: 1.9.4
+    hooks:
+      - id: bandit
+        args: [-c, pyproject.toml]
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.26.1
+    rev: a8821fe59d8acea05adef9c37bbe982230518200  # frozen: v1.34.0
     hooks:
       - id: zizmor
         args:
           - --persona=auditor
   - repo: https://github.com/rhysd/actionlint
-    rev: v1.7.12
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
     hooks:
       - id: actionlint-docker
   - repo: https://github.com/codespell-project/codespell
-    rev: v2.4.2
+    rev: 57b21406f092110c18776e39b0bda50d37c945c8  # frozen: v2.4.3
     hooks:
       - id: codespell
         additional_dependencies:

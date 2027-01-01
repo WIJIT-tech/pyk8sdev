@@ -1,85 +1,165 @@
-"""Add Talos as a supported provider.
-
-Doesn't support image loading, so it's not easy to upstream.
-"""
+"""Add Talos as a supported provider."""
 
 from logging import getLogger
 from pathlib import Path
-from typing import Any
-from typing import TYPE_CHECKING
+from textwrap import dedent
 
-from pytest_kubernetes.providers import AClusterManager
+import yaml
 
 from pyk8sdev.exceptions import MissingKernelModuleError
-from pyk8sdev.exceptions import TooOldError
-from pyk8sdev.exceptions import UnsupportedError
-
-if TYPE_CHECKING:
-    from pytest_kubernetes.options import ClusterOptions
+from pyk8sdev.k8s import ClusterManager
 
 logger = getLogger(__name__)
 
 
-class TalosManagerBase(AClusterManager):
-    """Add Talos as a provider."""
+class TalosManagerBase(ClusterManager):
+    """Add Talos as a provider (docker-based)."""
+
+    _cluster_type = "docker"
 
     @classmethod
     def get_binary_name(cls) -> str:
         """Binary name for talos."""
         return "talosctl"
 
-    def _on_create(self, cluster_options: ClusterOptions, **kwargs: Any) -> None:
-        opts = kwargs.get("options", [])
+    @property
+    def talosconfig(self) -> Path:
+        """The path to the talosconfig in the cache dir."""
+        return self.cache_dir / f"{self.cluster_name}-talosconfig"
 
-        if cluster_options.api_version == "1.25.3":
-            raise TooOldError
+    def _get_cluster_name_from_config(self, provider_config: Path) -> str | None:
+        for doc in yaml.safe_load_all(provider_config.read_text()):
+            if doc is None:
+                continue
+            if "kind" in doc and doc["kind"] == "KubeClusterConfig" and "clusterName" in doc:
+                return doc["clusterName"]
+        return None
+
+    def _on_create(self) -> None:
 
         if "br_netfilter" not in Path("/proc/modules").read_text():  # pragma: no cover
             raise MissingKernelModuleError
 
-        if cluster_options.provider_config:
+        # Ensure the config directory exists with user permissions first
+        (Path.home() / ".talos" / "clusters").mkdir(parents=True, exist_ok=True)
+        self.talosconfig.touch(mode=0o640)
+        self.talosconfig.write_text("---\n")
+
+        provider_config = ""
+        if self.user_provider_config is not None:
+            provider_config = self.user_provider_config.read_text()
+        self.provider_config.write_text(provider_config)
+        with self.provider_config.open("a") as fd:
+            fd.write("\n")
+            for i, registry in enumerate(self.cache_providers):
+                fd.write(
+                    dedent(f"""\
+                        ---
+                        apiVersion: v1alpha1
+                        kind: RegistryMirrorConfig
+                        name: {registry.repository}
+                        endpoints:
+                          - url: http://10.5.0.1:{5000 + i}/
+                        skipFallback: true
+                        """)
+                )
+
+        opts = [
+            "--name",
+            self.cluster_name,
+            "--kubernetes-version",
+            self.api_version,
+        ]
+        if self.provider_config.read_text().strip() != "":
             opts += [
-                "--talosconfig",
-                str(cluster_options.provider_config),
-            ]
-        else:
-            opts += [
-                "--name",
-                self.cluster_name,
-                "--kubernetes-version",
-                cluster_options.api_version,
+                "--config-patch",
+                str(self.provider_config),
             ]
 
         self._exec(
             [
                 "cluster",
                 "create",
-                "docker",
+                self._cluster_type,
                 *opts,
+                "--talosconfig-destination",
+                str(self.talosconfig),
+                *self.extra_cluster_options,
             ],
             additional_env={
-                "KUBECONFIG": str(self._cluster_options.kubeconfig_path),
+                "KUBECONFIG": str(self.kubeconfig),
+                "TALOSCONFIG": str(self.talosconfig),
+            },
+        )
+        self._exec(
+            [
+                "kubeconfig",
+                "--merge=false",
+                "--force",
+                f"--force-context-name={self.cluster_name}",
+                "--nodes",
+                "10.5.0.2",
+                "--talosconfig",
+                str(self.talosconfig),
+                str(self.kubeconfig),
+            ],
+            additional_env={
+                "KUBECONFIG": str(self.kubeconfig),
+                "TALOSCONFIG": str(self.talosconfig),
             },
         )
 
     def _on_delete(self) -> None:
-        self._exec(
-            [
-                "cluster",
-                "destroy",
-                "--name",
-                self.cluster_name,
-            ],
-        )
-        self._exec(
-            [
-                "config",
-                "remove",
-                "--noconfirm",
-                self.cluster_name,
-            ],
-        )
+        try:
+            self.kubectl(["config", "delete-context", self.cluster_name], as_dict=False)
+        except RuntimeError as e:  # pragma: no cover
+            if ", not in " not in str(e):
+                logger.exception("Unable to delete context from kubeconfig")
+        try:
+            self._exec(
+                [
+                    "cluster",
+                    "destroy",
+                    "--name",
+                    self.cluster_name,
+                ],
+            )
+        except Exception:  # pragma: no cover
+            logger.exception("Unable to destroy talos cluster")
+        try:
+            self._exec(
+                [
+                    "config",
+                    "remove",
+                    "--noconfirm",
+                    self.cluster_name,
+                ],
+            )
+        except Exception:  # pragma: no cover
+            logger.exception("Unable to remove context from talosconfig")
+        try:
+            self.talosconfig.unlink(missing_ok=True)
+        except Exception:  # pragma: no cover
+            logger.exception("Unable to remove talosconfig")
+        try:
+            (self.cache_dir / "controlplane.yaml").unlink(missing_ok=True)
+        except Exception:  # pragma: no cover
+            logger.exception("Unable to remove controlplane.yaml")
+        try:
+            (self.cache_dir / "worker.yaml").unlink(missing_ok=True)
+        except Exception:  # pragma: no cover
+            logger.exception("Unable to remove worker.yaml")
 
-    def load_image(self, image: str) -> None:  # noqa: ARG002 because we're matching the existing signature
-        """Talos doesn't really support this, and we're overlaying a local registry anyway."""
-        raise UnsupportedError
+
+class TalosQemuManagerBase(TalosManagerBase):
+    """Add Talos as a provider (QEMU-based)."""
+
+    _cluster_type = "qemu"
+
+    @staticmethod
+    def _exec_needs_sudo(command: list[str]) -> bool:
+        return (
+            command[1:4] == ["cluster", "create", "qemu"]
+            or command[1:3] == ["cluster", "destroy"]
+            or command[1:3] == ["cluster", "show"]
+        )

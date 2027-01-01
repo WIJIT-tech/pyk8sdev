@@ -1,6 +1,6 @@
 """Tests for container integration."""
 
-import datetime
+import datetime as dt
 from textwrap import dedent
 from time import sleep
 from typing import TYPE_CHECKING
@@ -9,7 +9,7 @@ import pytest
 from pyleak import no_thread_leaks
 from python_on_whales import docker
 
-from pyk8sdev import CachedK8sCluster
+from pyk8sdev import create_cluster
 from pyk8sdev.config import ConfigFile
 from pyk8sdev.config import Container
 from pyk8sdev.config import LocalManifest
@@ -19,7 +19,7 @@ from pyk8sdev.container import does_file_effect_container
 from pyk8sdev.container import ensure_container
 from pyk8sdev.k8s.utils import wait_for_created
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
 
 
@@ -44,7 +44,7 @@ def _test_container_init(tmp_path: Path, image_tag: str) -> None:
 
 def test_container_build(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     """Ensure that a container can be built."""
-    now = datetime.datetime.now(tz=datetime.UTC).strftime("%Y%m%d%H%M%S")
+    now = dt.datetime.now(tz=dt.UTC).strftime("%Y%m%d%H%M%S")
     _test_container_init(tmp_path, now)
     pre_output = capsys.readouterr()
     assert pre_output.out == ""
@@ -124,11 +124,11 @@ def test_file_filtering(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.parametrize("provider", ["kind", "talosctl"])
+@pytest.mark.parametrize("provider", ["kind", "talosctl", "talosctl-qemu"])
 def test_image_deployment(tmp_path: Path, provider: Providers) -> None:
     """Ensure that an image can be deployed in the cluster."""
     name = "test-image-deployment"
-    now = datetime.datetime.now(tz=datetime.UTC).strftime("%Y%m%d%H%M%S")
+    now = dt.datetime.now(tz=dt.UTC).strftime("%Y%m%d%H%M%S")
     _test_container_init(tmp_path, now)
     (tmp_path / "pod.yaml").write_text(
         dedent(f"""\
@@ -138,6 +138,7 @@ def test_image_deployment(tmp_path: Path, provider: Providers) -> None:
         metadata:
           name: {name}
         spec:
+          automountServiceAccountToken: false
           containers:
             - name: {name}
               image: localhost:5000/pyk8sdev-{name}:{now}
@@ -146,8 +147,7 @@ def test_image_deployment(tmp_path: Path, provider: Providers) -> None:
                 - infinity
         """)
     )
-    with no_thread_leaks(), CachedK8sCluster(ConfigFile(cluster_name=name, provider=provider)) as k8s:
-        assert k8s.cluster is not None
+    with no_thread_leaks(), create_cluster(ConfigFile(cluster_name=name, provider=provider)) as k8s:
         ensure_container(
             docker,
             f"pyk8sdev-{name}",
@@ -155,17 +155,17 @@ def test_image_deployment(tmp_path: Path, provider: Providers) -> None:
             tmp_path / "container" / "Containerfile",
             tmp_path / "container",
         )
-        k8s.cluster.apply(tmp_path / "pod.yaml")
-        wait_for_created(k8s.cluster, name)
-        k8s.cluster.wait(f"pod/{name}", "condition=ready")
-        result = k8s.cluster.kubectl(["exec", "-it", name, "--", "sh", "-c", "/test.sh"], as_dict=False)
+        k8s.apply(tmp_path / "pod.yaml")
+        wait_for_created(k8s, name)
+        k8s.wait(f"pod/{name}", "condition=ready")
+        result = k8s.kubectl(["exec", "-it", name, "--", "sh", "-c", "/test.sh"], as_dict=False)
         assert result.strip() == now.strip()
 
 
 def test_image_reload(tmp_path: Path) -> None:
     """Ensure that an updated image is reloaded."""
     name = "test-image-reload"
-    now = datetime.datetime.now(tz=datetime.UTC).strftime("%Y%m%d%H%M%S")
+    now = dt.datetime.now(tz=dt.UTC).strftime("%Y%m%d%H%M%S")
     _test_container_init(tmp_path, now)
     (tmp_path / "deployment.yaml").write_text(
         dedent(f"""\
@@ -188,6 +188,7 @@ def test_image_reload(tmp_path: Path) -> None:
                   labels:
                     app: {name}
                 spec:
+                  automountServiceAccountToken: false
                   containers:
                     - name: {name}
                       image: localhost:5000/pyk8sdev-{name}:{now}
@@ -199,7 +200,7 @@ def test_image_reload(tmp_path: Path) -> None:
     )
     with (
         no_thread_leaks(),
-        CachedK8sCluster(
+        create_cluster(
             ConfigFile(
                 cluster_name=name,
                 containers=[
@@ -217,11 +218,10 @@ def test_image_reload(tmp_path: Path) -> None:
             watch=True,
         ) as k8s,
     ):
-        assert k8s.cluster is not None
-        wait_for_created(k8s.cluster, f"-l app={name}")
-        k8s.cluster.wait(f"pod -l app={name}", "condition=ready")
+        wait_for_created(k8s, f"-l app={name}")
+        k8s.wait(f"pod -l app={name}", "condition=ready")
         assert (
-            k8s.cluster.kubectl(
+            k8s.kubectl(
                 ["exec", "-it", f"deployment/{name}", "--", "sh", "-c", "/test.sh"],
                 as_dict=False,
             ).strip()
@@ -229,10 +229,10 @@ def test_image_reload(tmp_path: Path) -> None:
         )
 
         # Modify the container, ensure it reloads
-        initial_start_time = datetime.datetime.fromisoformat(
-            k8s.cluster.kubectl(["get", "pod", "-l", f"app={name}"])["items"][0]["status"]["startTime"],
+        initial_start_time = dt.datetime.fromisoformat(
+            k8s.kubectl(["get", "pod", "-l", f"app={name}"])["items"][0]["status"]["startTime"],
         )
-        first_restart_time = datetime.datetime.now(tz=datetime.UTC)
+        first_restart_time = dt.datetime.now(tz=dt.UTC)
         new_output = "updated"
         (tmp_path / "container" / "test.sh").write_text(
             dedent(f"""\
@@ -240,20 +240,23 @@ def test_image_reload(tmp_path: Path) -> None:
                 echo "{new_output}"
                 """)
         )
-        while datetime.datetime.now(tz=datetime.UTC) < first_restart_time + datetime.timedelta(minutes=2):
+        new_pod_name = ""
+        while dt.datetime.now(tz=dt.UTC) < first_restart_time + dt.timedelta(minutes=2):
+            pods = k8s.kubectl(["get", "pod", "-l", f"app={name}"])
             try:
-                second_start_time = datetime.datetime.fromisoformat(
-                    k8s.cluster.kubectl(["get", "pod", "-l", f"app={name}"])["items"][0]["status"]["startTime"],
-                )
+                for pod in pods["items"]:
+                    second_start_time = dt.datetime.fromisoformat(pod["status"]["startTime"])
+                    if second_start_time > initial_start_time:
+                        new_pod_name = pod["metadata"]["name"]
+                        # Pod has been restarted
+                        break
             except KeyError, IndexError:  # pragma: no cover
                 continue
-            if second_start_time > initial_start_time:
-                # Pod has been restarted
-                break
-        first_restart_finished_at = datetime.datetime.now(tz=datetime.UTC)
+        assert new_pod_name != "", k8s.kubectl(["get", "pod", "-l", f"app={name}"])
+        first_restart_finished_at = dt.datetime.now(tz=dt.UTC)
         assert (
-            k8s.cluster.kubectl(
-                ["exec", "-it", f"deployment/{name}", "--", "sh", "-c", "/test.sh"],
+            k8s.kubectl(
+                ["exec", "-it", f"pod/{new_pod_name}", "--", "sh", "-c", "/test.sh"],
                 as_dict=False,
             ).strip()
             == new_output.strip()
@@ -261,16 +264,16 @@ def test_image_reload(tmp_path: Path) -> None:
 
         # Ensure that restarting multiple pods is concurrent
         pod_count = 10
-        k8s.cluster.kubectl(["scale", f"--replicas={pod_count}", f"deployment/{name}"], as_dict=False)
-        while len(k8s.cluster.kubectl(["get", "pod", "-l", f"app={name}"])["items"]) < pod_count:  # pragma: no cover
+        k8s.kubectl(["scale", f"--replicas={pod_count}", f"deployment/{name}"], as_dict=False)
+        while len(k8s.kubectl(["get", "pod", "-l", f"app={name}"])["items"]) < pod_count:  # pragma: no cover
             sleep(1)
         last_scaled_time = max(
-            datetime.datetime.fromisoformat(
+            dt.datetime.fromisoformat(
                 pod["status"]["startTime"],
             )
-            for pod in k8s.cluster.kubectl(["get", "pod", "-l", f"app={name}"])["items"]
+            for pod in k8s.kubectl(["get", "pod", "-l", f"app={name}"])["items"]
         )
-        second_restart_time = datetime.datetime.now(tz=datetime.UTC)
+        second_restart_time = dt.datetime.now(tz=dt.UTC)
         final_output = "scaled!"
         (tmp_path / "container" / "test.sh").write_text(
             dedent(f"""\
@@ -278,21 +281,21 @@ def test_image_reload(tmp_path: Path) -> None:
                 echo "{final_output}"
                 """)
         )
-        while datetime.datetime.now(tz=datetime.UTC) < second_restart_time + datetime.timedelta(minutes=2):
+        while dt.datetime.now(tz=dt.UTC) < second_restart_time + dt.timedelta(minutes=2):
             try:
                 if all(
-                    datetime.datetime.fromisoformat(
+                    dt.datetime.fromisoformat(
                         pod["status"]["startTime"],
                     )
                     >= last_scaled_time
-                    for pod in k8s.cluster.kubectl(["get", "pod", "-l", f"app={name}"])["items"]
+                    for pod in k8s.kubectl(["get", "pod", "-l", f"app={name}"])["items"]
                 ):
                     break
             except KeyError, IndexError:  # pragma: no cover
                 sleep(1)
-        second_restart_finished_at = datetime.datetime.now(tz=datetime.UTC)
+        second_restart_finished_at = dt.datetime.now(tz=dt.UTC)
         assert (
-            k8s.cluster.kubectl(
+            k8s.kubectl(
                 ["exec", "-it", f"deployment/{name}", "--", "sh", "-c", "/test.sh"],
                 as_dict=False,
             ).strip()

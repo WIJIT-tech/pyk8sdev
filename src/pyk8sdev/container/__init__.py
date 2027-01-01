@@ -1,12 +1,13 @@
 """Handling different container runtimes and build tools."""
 
 from logging import getLogger
+from typing import cast
 from typing import TYPE_CHECKING
 
-import httpx
+import httpx2
 from pathspec import PathSpec
 
-if TYPE_CHECKING:
+if TYPE_CHECKING:  # pragma: no cover
     from pathlib import Path
 
     from python_on_whales import DockerClient
@@ -23,13 +24,16 @@ def build_container(
     directory: Path,
 ) -> DockerImage:
     """Build the container using docker CLI."""
-    return docker_client.build(
-        context_path=directory,
-        file=containerfile,
-        tags=f"localhost:5000/{name}:{tag}",
-        load=True,
-        progress=False,
-        stream_logs=False,
+    return cast(
+        "DockerImage",
+        docker_client.build(
+            context_path=directory,
+            file=containerfile,
+            tags=f"localhost:5000/{name}:{tag}",
+            load=True,
+            progress=False,
+            stream_logs=False,
+        ),
     )
 
 
@@ -43,12 +47,17 @@ def ensure_container(
     """Ensure the container is built and pushed."""
     image = build_container(docker_client, name, tag, containerfile, directory)
     for t in image.repo_tags:
+        # Need to ensure the registry is running before pushing, and
+        # it doesn't always push correctly the first time
         while True:
-            req = httpx.get(
-                f"http://localhost:5000/v2/{name}/manifests/{t.split(':')[-1]}",
-                headers={"Accept": "application/vnd.oci.image.manifest.v1+json"},
-            )
-            if req.status_code == 200 and req.headers["Docker-Content-Digest"] == image.id:  # noqa: PLR2004 standard HTTP code
+            try:
+                req = httpx2.get(
+                    f"http://localhost:5000/v2/{name}/manifests/{t.split(':')[-1]}",
+                    headers={"Accept": "application/vnd.oci.image.manifest.v1+json"},
+                )
+            except httpx2.ConnectError, httpx2.ConnectTimeout:  # pragma: no cover
+                continue
+            if req.status_code == 200 and req.headers["Docker-Content-Digest"] == image.id:  # noqa: PLR2004
                 break
             docker_client.push(t, quiet=True)
     return image
