@@ -181,6 +181,10 @@ class ConfigFile(BaseModel):
         description="Extra options to pass on cluster creation",
         default_factory=list,
     )
+    cluster_timeout: int = Field(
+        description="Seconds to wait for cluster to be created and ready",
+        default=240,
+    )
     crash_log_output: Path | None = None
 
     containers: list[Container] = Field(default_factory=list)

@@ -229,6 +229,7 @@ def create_cluster(
         api_version=config.api_version,
         provider_config=config.provider_config,
         extra_cluster_options=config.extra_cluster_options,
+        cluster_timeout=config.cluster_timeout,
         watch=watch,
     )
     try:
