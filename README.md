@@ -38,10 +38,18 @@ To use the `talosctl-qemu` provider, you must ensure the following `/etc/sudoers
 Defaults!/usr/bin/talosctl env_keep += "HOME KUBECONFIG TALOSCONFIG"
 
 # Allow passwordless execution of talosctl for QEMU cluster lifecycle for members of wheel group
-%wheel ALL=(root) NOPASSWD: /usr/bin/talosctl cluster create qemu*, /usr/bin/talosctl cluster destroy*
+%wheel ALL=(root) NOPASSWD: /usr/bin/talosctl cluster create qemu*, /usr/bin/talosctl cluster destroy*, /usr/bin/talosctl cluster show*
 ```
 
-> You may need to change the
+To use the `talosctl-dev` provider, you must ensure the following `/etc/sudoers.d/talosctl` exists:
+
+```text
+# Preserve HOME so ~/.talos and ~/.kube are used instead of /root
+Defaults!/usr/bin/talosctl env_keep += "HOME KUBECONFIG TALOSCONFIG"
+
+# Allow passwordless execution of talosctl for dev cluster lifecycle for members of wheel group
+%wheel ALL=(root) NOPASSWD: /usr/bin/talosctl cluster create dev*, /usr/bin/talosctl cluster destroy*, /usr/bin/talosctl cluster show*
+```
 
 ## Usage
 

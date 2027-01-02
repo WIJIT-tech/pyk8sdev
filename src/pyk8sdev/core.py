@@ -27,6 +27,7 @@ from pyk8sdev.helm import does_file_affect_helm
 from pyk8sdev.helm import ensure_helm_released
 from pyk8sdev.helm import helm_upgrade
 from pyk8sdev.k8s.kind import KindManagerBase
+from pyk8sdev.k8s.talos import TalosDevManagerBase
 from pyk8sdev.k8s.talos import TalosManagerBase
 from pyk8sdev.k8s.talos import TalosQemuManagerBase
 
@@ -45,6 +46,7 @@ cluster_providers: dict[str, type[ClusterManager]] = {
     "kind": KindManagerBase,
     "talosctl": TalosManagerBase,
     "talosctl-qemu": TalosQemuManagerBase,
+    "talosctl-dev": TalosDevManagerBase,
 }
 
 

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from pyk8sdev.k8s.talos import TalosDevManagerBase
 from pyk8sdev.k8s.talos import TalosManagerBase
 from pyk8sdev.k8s.talos import TalosQemuManagerBase
 
@@ -12,20 +13,26 @@ if TYPE_CHECKING:  # pragma: no cover
     import py
 
 
-@pytest.mark.parametrize("cluster_type", [TalosManagerBase, TalosQemuManagerBase])
-def test_talos(cluster_type: type[TalosManagerBase], tmpdir: py.path.local) -> None:
+@pytest.mark.parametrize("cluster_type", [TalosManagerBase, TalosQemuManagerBase, TalosDevManagerBase])
+def test_talos(cluster_type: type[TalosManagerBase], talos_arch: str, tmpdir: py.path.local) -> None:
     """Ensure that cluster can be created and destroyed."""
     cache_dir = tmpdir.mkdir(f"test_talos_{cluster_type.__name__}")
     cluster = cluster_type(
         cache_providers=[],
         cache_dir=Path(cache_dir),
-        api_version="1.37.4",
+        api_version="1.38.0",
+        # Can't rely on user having _out files ready to go, so pull ISO from github instead
+        extra_cluster_options=[
+            "--iso-path",
+            f"https://github.com/siderolabs/talos/releases/download/{TalosDevManagerBase.version()}/metal-{talos_arch}.iso",
+            "--with-apply-config=true",
+        ]
+        if cluster_type is TalosDevManagerBase
+        else [],
     )
     try:
         cluster.start()
-        proc = cluster._exec(
-            ["cluster", "show", "--name", cluster.cluster_name, "--provisioner", cluster._cluster_type]
-        )
+        proc = cluster._exec(["cluster", "show", "--name", cluster.cluster_name, "--provisioner", cluster.provisioner])
         assert proc.returncode == 0, proc.stderr
         assert f"{cluster.cluster_name}-controlplane-1" in proc.stdout
         nodes = cluster.kubectl(["get", "nodes"])

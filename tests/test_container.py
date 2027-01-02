@@ -17,6 +17,7 @@ from pyk8sdev.config import Providers
 from pyk8sdev.container import build_container
 from pyk8sdev.container import does_file_effect_container
 from pyk8sdev.container import ensure_container
+from pyk8sdev.k8s.talos import TalosDevManagerBase
 from pyk8sdev.k8s.utils import wait_for_created
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -124,8 +125,8 @@ def test_file_filtering(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.parametrize("provider", ["kind", "talosctl", "talosctl-qemu"])
-def test_image_deployment(tmp_path: Path, provider: Providers) -> None:
+@pytest.mark.parametrize("provider", ["kind", "talosctl", "talosctl-qemu", "talosctl-dev"])
+def test_image_deployment(tmp_path: Path, provider: Providers, talos_arch: str) -> None:
     """Ensure that an image can be deployed in the cluster."""
     name = "test-image-deployment"
     now = dt.datetime.now(tz=dt.UTC).strftime("%Y%m%d%H%M%S")
@@ -147,7 +148,15 @@ def test_image_deployment(tmp_path: Path, provider: Providers) -> None:
                 - infinity
         """)
     )
-    with no_thread_leaks(), create_cluster(ConfigFile(cluster_name=name, provider=provider)) as k8s:
+    config = ConfigFile(cluster_name=name, provider=provider)
+    if provider == "talosctl-dev":
+        # Can't rely on user having _out files ready to go, so pull ISO from github instead
+        config.extra_cluster_options = [
+            "--iso-path",
+            f"https://github.com/siderolabs/talos/releases/download/{TalosDevManagerBase.version()}/metal-{talos_arch}.iso",
+            "--with-apply-config=true",
+        ]
+    with no_thread_leaks(), create_cluster(config) as k8s:
         ensure_container(
             docker,
             f"pyk8sdev-{name}",

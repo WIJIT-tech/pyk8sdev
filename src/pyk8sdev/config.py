@@ -28,7 +28,7 @@ from pyk8sdev.exceptions import MustNameNonOCIRepoError
 
 logger = getLogger(__name__)
 
-Providers = Literal["kind", "talosctl", "talosctl-qemu"]
+Providers = Literal["kind", "talosctl", "talosctl-qemu", "talosctl-dev"]
 
 
 class CacheProvider(BaseModel):

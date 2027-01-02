@@ -74,3 +74,11 @@ class MissingKernelModuleError(RuntimeError, PyK8sDevError):
         super(RuntimeError, self).__init__(
             "br_netfilter module must be loaded for talosctl to create a working cluster."
         )
+
+
+class TalosTooOldError(RuntimeError, PyK8sDevError):
+    """talosctl version is older than supported."""
+
+    def __init__(self) -> None:
+        """Talosctl version is older than supported."""
+        super(RuntimeError, self).__init__("talosctl version is older than supported.")

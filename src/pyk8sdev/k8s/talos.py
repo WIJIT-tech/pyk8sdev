@@ -1,5 +1,6 @@
 """Add Talos as a supported provider."""
 
+import subprocess
 from logging import getLogger
 from pathlib import Path
 from textwrap import dedent
@@ -7,6 +8,7 @@ from textwrap import dedent
 import yaml
 
 from pyk8sdev.exceptions import MissingKernelModuleError
+from pyk8sdev.exceptions import TalosTooOldError
 from pyk8sdev.k8s import ClusterManager
 
 logger = getLogger(__name__)
@@ -16,11 +18,28 @@ class TalosManagerBase(ClusterManager):
     """Add Talos as a provider (docker-based)."""
 
     _cluster_type = "docker"
+    provisioner = "docker"
 
     @classmethod
     def get_binary_name(cls) -> str:
         """Binary name for talos."""
         return "talosctl"
+
+    @classmethod
+    def version(cls) -> str:
+        """Return talosctl version."""
+        try:
+            rc = subprocess.run(  # nosec B603
+                [cls.get_binary_name(), "version", "--short"],
+                check=False,  # Will return non-zero if not connected to a cluster
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as rc_error:
+            logger.info(rc_error.stdout)
+            logger.exception(rc_error.stderr)
+            raise
+        return rc.stdout.splitlines()[1].split(" ")[1]
 
     @property
     def talosconfig(self) -> Path:
@@ -39,6 +58,9 @@ class TalosManagerBase(ClusterManager):
 
         if "br_netfilter" not in Path("/proc/modules").read_text():  # pragma: no cover
             raise MissingKernelModuleError
+
+        if float(".".join(self.version().strip("v").split(".")[:2])) < 1.12:  # noqa: PLR2004 min supported version
+            raise TalosTooOldError
 
         # Ensure the config directory exists with user permissions first
         (Path.home() / ".talos" / "clusters").mkdir(parents=True, exist_ok=True)
@@ -82,8 +104,6 @@ class TalosManagerBase(ClusterManager):
                 "create",
                 self._cluster_type,
                 *opts,
-                "--talosconfig-destination",
-                str(self.talosconfig),
                 *self.extra_cluster_options,
             ],
             additional_env={
@@ -155,11 +175,27 @@ class TalosQemuManagerBase(TalosManagerBase):
     """Add Talos as a provider (QEMU-based)."""
 
     _cluster_type = "qemu"
+    provisioner = "qemu"
 
     @staticmethod
     def _exec_needs_sudo(command: list[str]) -> bool:
         return (
             command[1:4] == ["cluster", "create", "qemu"]
+            or command[1:3] == ["cluster", "destroy"]
+            or command[1:3] == ["cluster", "show"]
+        )
+
+
+class TalosDevManagerBase(TalosManagerBase):
+    """Add Talos as a provider (dev-based)."""
+
+    _cluster_type = "dev"
+    provisioner = "qemu"
+
+    @staticmethod
+    def _exec_needs_sudo(command: list[str]) -> bool:
+        return (
+            command[1:4] == ["cluster", "create", "dev"]
             or command[1:3] == ["cluster", "destroy"]
             or command[1:3] == ["cluster", "show"]
         )
