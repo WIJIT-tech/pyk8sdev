@@ -174,7 +174,7 @@ class ConfigFile(BaseModel):
 
     cluster_name: str = "test"
     provider: Providers = "kind"
-    api_version: str = "1.36.4"
+    api_version: str = "1.37.0"
     provider_config: Path | None = None
     cache_dir_override: Path | None = None
     extra_cluster_options: list[str] = Field(
