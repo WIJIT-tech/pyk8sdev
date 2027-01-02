@@ -7,7 +7,6 @@ from abc import ABC
 from abc import abstractmethod
 from logging import getLogger
 from pathlib import Path
-from typing import Any
 from typing import Literal
 from typing import overload
 from typing import TYPE_CHECKING
@@ -39,7 +38,6 @@ class ClusterManager(ABC):
         cluster_timeout: int = 240,
         extra_cluster_options: list[str] | None = None,
         watch: bool = False,
-        **kwargs: Any,
     ) -> None:
         """Set up a cached Kubernetes cluster."""
         self.user_provider_config = provider_config
@@ -50,7 +48,6 @@ class ClusterManager(ABC):
         self.extra_cluster_options = extra_cluster_options if extra_cluster_options is not None else []
         self.watch = watch
         self.watcher = Watcher()
-        self.kwargs = kwargs
 
         self.cluster_name = self._set_cluster_name(provider_config)
 
